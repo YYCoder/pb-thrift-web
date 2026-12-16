@@ -28,7 +28,7 @@
         "typecheck": "tsc --noEmit",
         "lint": "next lint",
         "preview": "wrangler pages dev out",
-        "deploy": "yarn build && wrangler pages deploy out --project-name=pb-thrift-web"
+        "deploy": "yarn build && sh -c 'if [ -f .env ]; then set -a; . ./.env; set +a; fi; CLOUDFLARE_ACCOUNT_ID=${CLOUDFLARE_ACCOUNT_ID:-1687926a46fd3e8fba1f461a42a0a1ae} wrangler pages deploy out --project-name=pb-thrift-web'"
     },
     "devDependencies": {
         "@types/node": "^25.0.3",
