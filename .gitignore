@@ -77,6 +77,10 @@ typings/
 
 # Next.js build output
 .next
+out
+
+# Cloudflare Wrangler
+.wrangler
 
 # Nuxt.js build / generate output
 .nuxt

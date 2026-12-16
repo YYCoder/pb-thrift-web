@@ -1,4 +1,3 @@
-import fetch from 'cross-fetch';
 import React, { useEffect, useRef, useState } from 'react';
 import { ToastContainer } from 'react-toastify';
 import { Box } from 'rebass';
@@ -14,27 +13,67 @@ function HomePage() {
     const optionRef = useRef<ChangeOptions>(null);
     const timerRef = useRef<any>(null);
     const wasmRef = useRef<any>(null);
+    const wasmInitPromiseRef = useRef<Promise<void> | null>(null);
 
     useEffect(() => {
         initWASM();
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
-    const initWASM = async (retryCount: number = 0) => {
-        if (retryCount >= 3 || wasmRef.current) return;
+    const loadWASM = async (retryCount: number = 0): Promise<void> => {
+        if (wasmRef.current && !wasmRef.current.exited && window.transform) {
+            return;
+        }
         try {
+            if (typeof Go === 'undefined') {
+                throw new Error('Go WASM runtime (wasm_exec.js) not loaded yet');
+            }
             const go = new Go(); // Defined in wasm_exec.js
             const WASM_URL = '/pb-thrift.wasm';
-            const resp = await fetch(WASM_URL);
-            const bytes = await resp.arrayBuffer();
-            const wasm = await WebAssembly.instantiate(bytes, go.importObject);
+            let wasm: WebAssembly.WebAssemblyInstantiatedSource;
+            if ('instantiateStreaming' in WebAssembly) {
+                try {
+                    wasm = await WebAssembly.instantiateStreaming(
+                        fetch(WASM_URL),
+                        go.importObject
+                    );
+                } catch {
+                    const resp = await fetch(WASM_URL);
+                    const bytes = await resp.arrayBuffer();
+                    wasm = await WebAssembly.instantiate(
+                        bytes,
+                        go.importObject
+                    );
+                }
+            } else {
+                const resp = await fetch(WASM_URL);
+                const bytes = await resp.arrayBuffer();
+                wasm = await WebAssembly.instantiate(bytes, go.importObject);
+            }
+            wasmRef.current = go;
             go.run(wasm.instance);
         } catch (e) {
             console.error('Instantiate wasm failed, error:', e);
-            setTimeout(() => {
-                initWASM(retryCount + 1);
-            }, 1000);
+            if (retryCount < 5) {
+                await new Promise((resolve) => setTimeout(resolve, 500));
+                return loadWASM(retryCount + 1);
+            }
+            throw e;
         }
     };
+
+    const initWASM = (): Promise<void> => {
+        if (wasmRef.current && !wasmRef.current.exited && window.transform) {
+            return Promise.resolve();
+        }
+        if (!wasmInitPromiseRef.current) {
+            wasmInitPromiseRef.current = loadWASM().finally(() => {
+                wasmInitPromiseRef.current = null;
+            });
+        }
+        return wasmInitPromiseRef.current;
+    };
+
     const handleOptsChange = (opts: ChangeOptions) => {
         optionRef.current = opts;
         if (raw) transform(raw);
@@ -72,17 +111,25 @@ function HomePage() {
     const transform = async (content: string) => {
         const { pbSyntax, nameCase, fieldCase, useSpaceIndent, indentSpace } =
             optionRef.current ?? {};
-        // use the WASM to transform first, if not present, use API
-        if (!window.transform) {
-            doTransformByAPI(content);
-            return;
-        }
 
-        let task = Task.PROTO2THRIFT;
-        if (taskType === TaskType.THRIFT2PROTO) {
-            task = Task.THRIFT2PROTO;
-        }
         try {
+            if (
+                !window.transform ||
+                !wasmRef.current ||
+                wasmRef.current.exited
+            ) {
+                await initWASM();
+            }
+
+            if (!window.transform) {
+                throw new Error('WASM engine is not ready yet, please try again');
+            }
+
+            let task = Task.PROTO2THRIFT;
+            if (taskType === TaskType.THRIFT2PROTO) {
+                task = Task.THRIFT2PROTO;
+            }
+
             const result = window.transform({
                 rawContent: content,
                 useSpaceIndent: useSpaceIndent,
@@ -93,10 +140,8 @@ function HomePage() {
                 syntax: pbSyntax
             });
 
-            console.log(result);
-
             if (!result) {
-                throw new Error('WASM panic, try API to get error msg');
+                throw new Error('WASM transform returned an empty result');
             }
             const { msg, res } = result;
 
@@ -107,46 +152,13 @@ function HomePage() {
             }
             setTransformed(res);
             setIsError(false);
-        } catch (e) {
+        } catch (e: any) {
             console.error(e);
-            // use API as a fallback
-            doTransformByAPI(content);
-        }
-    };
-    const doTransformByAPI = async (val: string) => {
-        const { pbSyntax, nameCase, fieldCase, useSpaceIndent, indentSpace } =
-            optionRef.current ?? {};
-        try {
-            const resp = await fetch('/api/transform', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    nameCase,
-                    fieldCase,
-                    useSpaceIndent,
-                    indentSpace,
-                    taskType,
-                    syntax: pbSyntax,
-                    content: val
-                })
-            });
-
-            const data = await resp.json();
-            if (resp.status === 200 && resp.ok && data.errTips === '') {
-                setTransformed(data.content);
-                setIsError(false);
-            } else {
-                setTransformed(
-                    `error occured, please try again, response status: ${resp.status} message: \n\n${data.errTips}`
-                );
-                setIsError(true);
-            }
-        } catch (err) {
             setTransformed(
-                'network error occured, please try again later, or send me an message'
+                `Transform failed: ${e?.message || 'unexpected WASM error'}`
             );
+            setIsError(true);
         }
-        return;
     };
 
     return (

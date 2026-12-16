@@ -1,0 +1,8 @@
+github.com/YYCoder/protobuf-thrift v0.0.6 h1:9bnin5+gjUE+SNu5W1OMSV88VclxWCuIDP4cPwJZEUM=
+github.com/YYCoder/protobuf-thrift v0.0.6/go.mod h1:MNDz1L1sYpBlRsVJXyrqxIjPEZ3Zj/M5eLTQ+tQr9/A=
+github.com/YYCoder/thrifter v0.0.6 h1:tEyqNXLfBssRllTExHEEmWI5pFSa9OpyP4V7j1yZE/0=
+github.com/YYCoder/thrifter v0.0.6/go.mod h1:S7jjpbFkt9VYlTUDkhsPhrFi++/wH+S1sJ2NLhDIdZQ=
+github.com/emicklei/proto v1.9.0 h1:l0QiNT6Qs7Yj0Mb4X6dnWBQer4ebei2BFcgQLbGqUDc=
+github.com/emicklei/proto v1.9.0/go.mod h1:rn1FgRS/FANiZdD2djyH7TMA9jdRDcYQ9IEN9yvjX0A=
+github.com/iancoleman/strcase v0.1.3 h1:dJBk1m2/qjL1twPLf68JND55vvivMupZ4wIzE8CTdBw=
+github.com/iancoleman/strcase v0.1.3/go.mod h1:SK73tn/9oHe+/Y0h39VT4UCxmurVJkR5NA7kMEAOgSE=
